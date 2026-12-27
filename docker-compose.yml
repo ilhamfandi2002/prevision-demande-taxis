@@ -1,0 +1,245 @@
+# UrbanFlow décisionnel. Les services sont rangés par groupes (profils) pour tenir sur un PC de 8 Go :
+#   docker compose up -d                              socle : PostgreSQL, Kafka, Debezium, Airflow + Spark
+#   docker compose --profile restitution up -d        ajoute Superset et Grafana
+#   docker compose --profile gouvernance up -d        ajoute Marquez (catalogue) et MLflow
+#   docker compose --profile flux up -d               ajoute le flux Spark en continu et le simulateur
+# Tous les ports sont ouverts sur cet ordinateur seulement (127.0.0.1).
+name: decisionnel
+
+x-plateforme: &plateforme
+  image: decisionnel-plateforme
+  environment: &env
+    KAFKA: kafka:9092
+    PG_HOST: postgres
+    PG_DB: urbanflow
+    PG_USER: pipeline
+    PG_PASSWORD: ${PIPELINE_PASSWORD:?Créer le fichier .env avec scripts/creer_env.py}
+    SEL_PSEUDONYME: ${SEL_PSEUDONYME:?Créer le fichier .env avec scripts/creer_env.py}
+    LAKE: /lake
+    MLFLOW_TRACKING_URI: sqlite:////mlflow/mlflow.db
+    MARQUEZ_URL: http://marquez:5000
+    SPARK_MEMOIRE: ${SPARK_MEMOIRE:-1500m}
+    SPARK_COEURS: ${SPARK_COEURS:-2}
+    MESSAGES_PAR_LOT: ${MESSAGES_PAR_LOT:-250000}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__PARALLELISM: "2"
+    AIRFLOW__API__WORKERS: "1"
+    # Pas de mot de passe Airflow : l'interface n'est ouverte que sur cet ordinateur.
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+  volumes: &volumes
+    - ./src:/opt/plateforme/src:ro
+    - ./scripts:/opt/plateforme/scripts:ro
+    - ./config:/opt/plateforme/config:ro
+    - ./regles:/opt/plateforme/regles:ro
+    - ./tests:/opt/plateforme/tests:ro
+    - ./dags:/opt/airflow/dags:ro
+    - ./data:/data:ro
+    - lake:/lake
+    - mlflow:/mlflow
+
+services:
+  postgres:
+    image: postgres:16
+    command: postgres -c wal_level=logical -c max_wal_senders=5 -c max_replication_slots=5 -c shared_buffers=128MB
+    environment:
+      POSTGRES_DB: urbanflow
+      POSTGRES_USER: administrateur
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Créer le fichier .env avec scripts/creer_env.py}
+      PIPELINE_PASSWORD: ${PIPELINE_PASSWORD}
+      APPLICATION_PASSWORD: ${APPLICATION_PASSWORD}
+      DEBEZIUM_PASSWORD: ${DEBEZIUM_PASSWORD}
+      LECTEUR_PASSWORD: ${LECTEUR_PASSWORD}
+      MARQUEZ_PASSWORD: ${MARQUEZ_PASSWORD}
+    ports: ["127.0.0.1:${PORT_POSTGRES:-5434}:5432"]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h : pendant l'initialisation, PostgreSQL n'écoute pas encore sur le réseau.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U administrateur -d urbanflow"]
+      interval: 5s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNE://:9092,CONTROLEUR://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNE://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNE:PLAINTEXT,CONTROLEUR:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNE
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLEUR
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms256m
+    volumes: ["kafka:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      retries: 30
+
+  # Crée les sujets Kafka. La durée de conservation fixe jusqu'où un rejeu Kappa peut remonter.
+  kafka-init:
+    image: apache/kafka:3.8.0
+    depends_on:
+      kafka: {condition: service_healthy}
+    environment:
+      CONSERVATION_MS: ${KAFKA_CONSERVATION_MS:-2592000000}   # 30 jours
+      KAFKA_HEAP_OPTS: -Xmx128m
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for sujet in courses.brutes:4 pg.ops.chauffeurs:1; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic $${sujet%:*} --partitions $${sujet#*:} --replication-factor 1 --config retention.ms=$$CONSERVATION_MS
+        done
+    restart: "no"
+
+  connect:
+    image: debezium/connect:2.7.3.Final
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: decisionnel
+      CONFIG_STORAGE_TOPIC: _connect_configs
+      OFFSET_STORAGE_TOPIC: _connect_offsets
+      STATUS_STORAGE_TOPIC: _connect_status
+      HEAP_OPTS: -Xmx384m -Xms128m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8083/connectors >/dev/null"]
+      interval: 10s
+      retries: 40
+
+  # Enregistre le connecteur CDC. Le mot de passe vient de .env, jamais du fichier JSON.
+  connect-init:
+    image: debezium/connect:2.7.3.Final
+    depends_on:
+      connect: {condition: service_healthy}
+    environment:
+      DEBEZIUM_PASSWORD: ${DEBEZIUM_PASSWORD}
+    volumes: ["./debezium:/config:ro"]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        sed "s/__MOT_DE_PASSE__/$$DEBEZIUM_PASSWORD/" /config/chauffeurs.json |
+        curl -fsS -X PUT -H 'Content-Type: application/json' --data-binary @- http://connect:8083/connectors/chauffeurs/config
+    restart: "no"
+
+  # Airflow lance les traitements Spark dans ce même conteneur.
+  airflow:
+    <<: *plateforme
+    build: ./docker/plateforme
+    command: standalone
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    ports: ["127.0.0.1:8090:8080"]
+    restart: unless-stopped
+
+  # Le même programme que dans Airflow, mais qui tourne sans s'arrêter : le temps réel.
+  flux:
+    <<: *plateforme
+    profiles: [flux]
+    entrypoint: ["/opt/plateforme/python/bin/python", "/opt/plateforme/src/flux.py", "--mode", "continu"]
+    healthcheck: {disable: true}
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    restart: unless-stopped
+
+  chauffeurs:
+    <<: *plateforme
+    profiles: [flux]
+    environment:
+      <<: *env
+      PG_USER: application
+      PG_PASSWORD: ${APPLICATION_PASSWORD:?Créer le fichier .env avec scripts/creer_env.py}
+    entrypoint: ["/opt/plateforme/python/bin/python", "/opt/plateforme/scripts/simuler_chauffeurs.py"]
+    healthcheck: {disable: true}
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+
+  mlflow:
+    <<: *plateforme
+    profiles: [gouvernance]
+    entrypoint: ["/opt/plateforme/python/bin/mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1",
+                 "--backend-store-uri", "sqlite:////mlflow/mlflow.db", "--artifacts-destination", "/mlflow/artefacts",
+                 "--allowed-hosts", "localhost:5001,127.0.0.1:5001"]
+    healthcheck: {disable: true}
+    ports: ["127.0.0.1:5001:5000"]
+
+  superset:
+    build: ./docker/superset
+    image: decisionnel-superset
+    profiles: [restitution]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?Créer le fichier .env avec scripts/creer_env.py}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+      SCARF_ANALYTICS: "false"   # aucune statistique envoyée à l'extérieur
+      LECTEUR_PASSWORD: ${LECTEUR_PASSWORD}
+    ports: ["127.0.0.1:8088:8088"]
+    volumes:
+      - superset:/app/superset_home
+      - ./superset:/app/tableau:ro
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    profiles: [restitution]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Créer le fichier .env avec scripts/creer_env.py}
+      GF_USERS_DEFAULT_THEME: light
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 5s
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      LECTEUR_PASSWORD: ${LECTEUR_PASSWORD}
+    ports: ["127.0.0.1:3001:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+
+  marquez:
+    image: marquezproject/marquez:0.51.1
+    profiles: [gouvernance]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      MARQUEZ_CONFIG: /config/marquez.yml
+      POSTGRES_PASSWORD: ${MARQUEZ_PASSWORD}
+      JAVA_OPTS: -Xmx256m
+    volumes: ["./docker/marquez:/config:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5000/api/v1/namespaces >/dev/null"]
+      interval: 10s
+      retries: 30
+
+  marquez-web:
+    image: marquezproject/marquez-web:0.51.1
+    profiles: [gouvernance]
+    depends_on: [marquez]
+    environment:
+      MARQUEZ_HOST: marquez
+      MARQUEZ_PORT: "5000"
+      WEB_PORT: "3000"
+      REACT_APP_ADVANCED_SEARCH: "false"
+    ports: ["127.0.0.1:3002:3000"]
+
+volumes:
+  postgres:
+  kafka:
+  lake:
+  mlflow:
+  superset:
+  grafana:

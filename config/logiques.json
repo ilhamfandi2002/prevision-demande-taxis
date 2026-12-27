@@ -1,0 +1,4 @@
+{
+  "v1": {"decoupage": "zone", "description": "Un secteur = une zone de taxi (265 zones)"},
+  "v2": {"decoupage": "arrondissement", "description": "Un secteur = un arrondissement de New York"}
+}

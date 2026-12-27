@@ -1,0 +1,11 @@
+apiVersion: 1
+datasources:
+  - name: UrbanFlow
+    uid: urbanflow
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    user: lecteur
+    secureJsonData: {password: $LECTEUR_PASSWORD}
+    jsonData: {database: urbanflow, sslmode: disable, postgresVersion: 1600}
+    isDefault: true

@@ -1,0 +1,4 @@
+* text=auto
+# Un script shell avec des fins de ligne Windows ne démarre pas dans un conteneur.
+*.sh text eol=lf
+*.png binary

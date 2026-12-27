@@ -1,0 +1,26 @@
+{
+  "tables": {
+    "kafka.courses.brutes": {"couche": "source", "description": "Courses de taxi NYC TLC, envoyées en flux telles quelles", "responsable": "ingestion", "sensibilite": "interne", "conservation": "30 jours", "champs": {"valeur": "Message JSON d'une course"}},
+    "kafka.pg.ops.chauffeurs": {"couche": "source", "description": "Changements des chauffeurs captés par Debezium, sans nom ni téléphone", "responsable": "ingestion", "sensibilite": "personnel", "conservation": "30 jours", "champs": {"chauffeur_id": "Numéro interne du chauffeur", "statut": "disponible, occupe ou hors_ligne", "zone_id": "Zone actuelle"}},
+    "bronze.courses": {"couche": "bronze", "table": "bronze_courses", "description": "Messages Kafka bruts, sans perte, avec heure d'ingestion et source", "responsable": "ingestion", "sensibilite": "interne", "conservation": "90 jours"},
+    "bronze.chauffeurs": {"couche": "bronze", "table": "bronze_chauffeurs", "description": "Historique des changements de chauffeurs, pseudonymisé", "responsable": "ingestion", "sensibilite": "personnel pseudonymisé", "conservation": "90 jours"},
+    "silver.courses": {"couche": "silver", "table": "silver_courses", "description": "Courses typées, dédoublonnées et conformes aux règles bloquantes", "responsable": "lakehouse et qualité", "sensibilite": "interne", "conservation": "durée du projet"},
+    "silver.quarantaine": {"couche": "silver", "table": "quarantaine", "description": "Courses refusées par le contrôle qualité, avec les raisons", "responsable": "lakehouse et qualité", "sensibilite": "interne", "conservation": "90 jours"},
+    "silver.chauffeurs": {"couche": "silver", "table": "silver_chauffeurs", "description": "Dernier état connu de chaque chauffeur, pseudonymisé", "responsable": "lakehouse et qualité", "sensibilite": "personnel pseudonymisé", "conservation": "tant que le chauffeur est actif"},
+    "silver.meteo": {"couche": "silver", "table": "silver_meteo", "description": "Météo horaire de Central Park (NOAA), en heure de New York", "responsable": "lakehouse et qualité", "sensibilite": "public", "conservation": "durée du projet"},
+    "gold.dim_zone": {"couche": "gold", "table": "dim_zone", "description": "Dimension géographique : 265 zones de taxi", "responsable": "analytics et ML", "sensibilite": "public", "conservation": "permanente"},
+    "gold.dim_temps": {"couche": "gold", "table": "dim_temps", "description": "Dimension temps : une ligne par heure", "responsable": "analytics et ML", "sensibilite": "public", "conservation": "permanente"},
+    "gold.demande_horaire": {"couche": "gold", "table": "demande", "description": "Table de faits : courses, revenu, distance et durée par secteur et par heure", "responsable": "analytics et ML", "sensibilite": "interne", "conservation": "durée du projet"},
+    "gold.cube_demande": {"couche": "gold", "table": "cube", "description": "Cube : mois x arrondissement x jour x tranche horaire", "responsable": "analytics et ML", "sensibilite": "interne", "conservation": "durée du projet"},
+    "gold.variables_ml": {"couche": "gold", "table": "variables", "description": "Variables du modèle : une ligne par zone et par heure", "responsable": "analytics et ML", "sensibilite": "interne", "conservation": "durée du projet"},
+    "gold.previsions": {"couche": "gold", "table": "previsions", "description": "Demande prévue : période de test et heure suivante", "responsable": "analytics et ML", "sensibilite": "interne", "conservation": "durée du projet"}
+  },
+  "traitements": {
+    "flux_courses": {"description": "Contrôle Great Expectations, dédoublonnage et agrégation, un lot à la fois", "code": "src/flux.py", "entrees": ["kafka.courses.brutes", "gold.dim_zone"], "sorties": ["bronze.courses", "silver.courses", "silver.quarantaine", "gold.demande_horaire"]},
+    "flux_chauffeurs": {"description": "Pseudonymise les changements CDC et garde le dernier état", "code": "src/flux.py", "entrees": ["kafka.pg.ops.chauffeurs"], "sorties": ["bronze.chauffeurs", "silver.chauffeurs"]},
+    "referentiels": {"description": "Charge les zones, la météo et le calendrier", "code": "src/referentiels.py", "entrees": ["gold.demande_horaire"], "sorties": ["gold.dim_zone", "gold.dim_temps", "silver.meteo"]},
+    "cube": {"description": "GROUP BY CUBE en Spark SQL", "code": "src/cube.py", "entrees": ["gold.demande_horaire", "gold.dim_temps", "gold.dim_zone"], "sorties": ["gold.cube_demande"]},
+    "variables": {"description": "Feature engineering", "code": "src/modele.py variables", "entrees": ["gold.demande_horaire", "gold.dim_temps", "gold.dim_zone", "silver.meteo"], "sorties": ["gold.variables_ml"]},
+    "previsions": {"description": "Entraînement Spark MLlib, puis prévision de l'heure suivante", "code": "src/modele.py", "entrees": ["gold.variables_ml"], "sorties": ["gold.previsions"]}
+  }
+}

@@ -1,0 +1,17 @@
+# La configuration d'origine contient un mot de passe fixe : celle-ci le lit dans .env.
+server:
+  applicationConnectors:
+    - {type: http, port: 5000, httpCompliance: RFC7230_LEGACY}
+  adminConnectors:
+    - {type: http, port: 5001}
+db:
+  driverClass: org.postgresql.Driver
+  url: jdbc:postgresql://postgres:5432/marquez
+  user: marquez
+  password: ${POSTGRES_PASSWORD}
+migrateOnStartup: true
+graphql: {enabled: false}
+logging:
+  level: WARN
+  appenders: [{type: console}]
+search: {enabled: false}

@@ -1,0 +1,687 @@
+{
+  "uid": "urbanflow-flux",
+  "title": "UrbanFlow : suivi du flux en temps réel",
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "refresh": "5s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Âge du dernier lot",
+      "description": "Vert : moins d'une minute. Rouge : plus de 5 minutes, le flux est arrêté ou en retard.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT extract(epoch FROM now() - max(termine_le)) AS age FROM suivi.lots WHERE version = 'v1'",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0aac23",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 60
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 300
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Délai de bout en bout",
+      "description": "Âge du message le plus récent quand son résultat est prêt.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT latence_s FROM suivi.lots WHERE version = 'v1' ORDER BY termine_le DESC LIMIT 1",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#0aac23",
+                "value": null
+              },
+              {
+                "color": "#fbb315",
+                "value": 60
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 300
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Verdict du dernier lot",
+      "description": "Great Expectations : KO si une règle bloquante dépasse sa tolérance.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT statut FROM suivi.lots WHERE version = 'v1' ORDER BY termine_le DESC LIMIT 1",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OK": {
+                  "color": "#0aac23",
+                  "text": "✓ OK"
+                },
+                "KO": {
+                  "color": "#dc3c3d",
+                  "text": "✗ KO"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Courses acceptées",
+      "description": "",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT sum(acceptes) AS n FROM suivi.lots WHERE version = 'v1' AND $__timeFilter(termine_le)",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "En quarantaine",
+      "description": "",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT 100.0 * sum(quarantaine) / nullif(sum(recus), 0) AS part FROM suivi.lots WHERE version = 'v1' AND $__timeFilter(termine_le)",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Chauffeurs disponibles",
+      "description": "",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT sum(disponibles) AS n FROM serving.v_offre",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Messages traités par lot",
+      "description": "",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT termine_le AS time, acceptes AS \"Acceptées\", quarantaine AS \"Quarantaine\", doublons AS \"Doublons\" FROM suivi.lots WHERE version = 'v1' AND $__timeFilter(termine_le) ORDER BY 1",
+          "rawQuery": true,
+          "format": "time_series",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "stacking": {
+              "mode": "normal"
+            },
+            "barMaxWidth": 24
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Acceptées"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#257de0"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Quarantaine"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f47230"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Doublons"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00b894"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Délai de bout en bout, lot par lot",
+      "description": "",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT termine_le AS time, latence_s AS \"Délai\" FROM suivi.lots WHERE version = 'v1' AND $__timeFilter(termine_le) ORDER BY 1",
+          "rawQuery": true,
+          "format": "time_series",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#257de0"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "auto"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Demande par heure : les dernières heures reçues",
+      "description": "",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT to_char(heure, 'DD/MM HH24\"h\"') AS heure, sum(courses) AS \"Courses\" FROM serving.v_demande WHERE heure > (SELECT max(heure) FROM serving.v_demande) - interval '24 hours' GROUP BY v_demande.heure ORDER BY v_demande.heure",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#257de0"
+          },
+          "min": 0,
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "xTickLabelSpacing": 100,
+        "barWidth": 0.8
+      }
+    },
+    {
+      "id": 10,
+      "type": "barchart",
+      "title": "Zones en tension maintenant : courses par chauffeur disponible",
+      "description": "Tension : plus de 3 courses par chauffeur disponible.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT zone, round(courses_par_chauffeur, 1) AS \"Courses par chauffeur\" FROM serving.v_tension WHERE en_tension ORDER BY 2 DESC LIMIT 10",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#257de0"
+          },
+          "min": 0,
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "showLegend": false
+        },
+        "showValue": "always"
+      }
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Règles de qualité non respectées",
+      "description": "",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT r.regle AS \"Règle\", r.severite AS \"Sévérité\", sum(r.defauts) AS \"Lignes en défaut\", count(*) FILTER (WHERE NOT r.succes) AS \"Lots hors tolérance\" FROM suivi.regles r JOIN suivi.lots l USING (version, lot) WHERE version = 'v1' AND $__timeFilter(l.termine_le) GROUP BY 1, 2 HAVING sum(r.defauts) > 0 ORDER BY 3 DESC",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Modèles entraînés",
+      "description": "MAE : écart moyen, en courses par zone et par heure.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "urbanflow"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "urbanflow"
+          },
+          "rawSql": "SELECT entraine_le AS \"Entraîné le\", modele AS \"Modèle\", round(mae::numeric, 2) AS \"Erreur (MAE)\", round(mae_reference::numeric, 2) AS \"Erreur de la référence\", CASE WHEN promu THEN 'oui' ELSE 'non' END AS \"Promu\" FROM suivi.modeles ORDER BY entraine_le DESC LIMIT 10",
+          "rawQuery": true,
+          "format": "table",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ],
+  "tags": [
+    "urbanflow"
+  ]
+}
