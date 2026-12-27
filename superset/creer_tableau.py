@@ -5,7 +5,7 @@ import os
 from superset.app import create_app
 
 BLEU, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
-TITRE = "UrbanFlow : où envoyer les chauffeurs ?"
+TITRE = "Où envoyer les chauffeurs ?"
 
 SOURCES = {
     "decision": "SELECT * FROM serving.v_decision",
@@ -113,7 +113,7 @@ def main() -> None:
         tranche = trouver(Slice, slice_name=g["nom"])
         table = tables[g["source"]]
         tranche.viz_type, tranche.datasource_type, tranche.datasource_id = g["viz"], "table", table.id
-        taille = {"header_font_size": 0.4, "subheader_font_size": 0.125} if g["viz"] == "big_number_total" else {}
+        taille = {"header_font_size": 0.5, "subheader_font_size": 0.2} if g["viz"] == "big_number_total" else {}
         tranche.params = json.dumps({"viz_type": g["viz"], **taille, "datasource": f"{table.id}__table", "adhoc_filters": [], **g["params"]})
         db.session.flush()
         tranches.append((g, tranche))

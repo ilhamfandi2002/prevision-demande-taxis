@@ -50,7 +50,7 @@ def decrire(spark, tables: Tables, catalogue: dict, champs: dict) -> tuple[dict,
 def publier(url: str, catalogue: dict, jeux: dict) -> None:
     session = requests.Session()
     session.put(f"{url}/api/v1/namespaces/{ESPACE}", json={"ownerName": "equipe-urbanflow",
-                "description": "Plateforme décisionnelle UrbanFlow"}, timeout=30).raise_for_status()
+                "description": "Plateforme décisionnelle taxis"}, timeout=30).raise_for_status()
     for etiquette in {f["couche"] for f in catalogue["tables"].values()} | {"donnee_personnelle"}:
         session.put(f"{url}/api/v1/tags/{etiquette}", json={"description": etiquette}, timeout=30).raise_for_status()
     for nom, t in catalogue["traitements"].items():

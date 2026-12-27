@@ -1,4 +1,4 @@
-# UrbanFlow décisionnel. Les services sont rangés par groupes (profils) pour tenir sur un PC de 8 Go :
+# Plateforme décisionnelle. Les services sont rangés par groupes (profils) pour tenir sur un PC de 8 Go :
 #   docker compose up -d                              socle : PostgreSQL, Kafka, Debezium, Airflow + Spark
 #   docker compose --profile restitution up -d        ajoute Superset et Grafana
 #   docker compose --profile gouvernance up -d        ajoute Marquez (catalogue) et MLflow

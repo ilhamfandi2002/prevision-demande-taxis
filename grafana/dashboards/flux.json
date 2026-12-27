@@ -1,6 +1,6 @@
 {
   "uid": "urbanflow-flux",
-  "title": "UrbanFlow : suivi du flux en temps réel",
+  "title": "Suivi du flux en temps réel",
   "timezone": "browser",
   "schemaVersion": 41,
   "refresh": "5s",

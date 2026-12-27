@@ -146,5 +146,11 @@ Départ de zéro avec janvier, février et mars 2024 :
 | Acceptées, en quarantaine, doublons | 9 437 175, 117 601 (1,23 %), 2 |
 | Erreur moyenne du modèle sur la période de test | 3,39 courses par zone et par heure |
 | Erreur de la référence (même heure, une semaine avant) | 3,85 |
+| Rejeu avec une autre logique (`v2`) | mêmes totaux, 0 différence sur 2 183 heures |
+| Délai en temps réel, de l'arrivée à l'affichage | environ 16 s |
+
+![Tableau de bord métier](docs/captures/superset.png)
+
+![Suivi en temps réel](docs/captures/grafana.png)
 
 Les données viennent de la [NYC Taxi and Limousine Commission](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) et de la NOAA.
